@@ -112,6 +112,7 @@ All write-ups cite the actual EPSS score, KEV date, and exploitation evidence fe
 | Anthropic Claude (default) | console.anthropic.com |
 | OpenAI | platform.openai.com |
 | Local model | Ollama, vLLM, LM Studio — set base URL in Settings |
+| LiteLLM proxy | localhost:4000 — routes to Bedrock, Azure, Vertex, Mistral, Cohere, 100+ more |
 
 Your API key is stored in `chrome.storage.local` — sandboxed to this extension, never synced to Google, never sent anywhere except directly to your chosen provider. See [Security & Privacy](#security--privacy) for the full data flow.
 

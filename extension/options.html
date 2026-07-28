@@ -88,12 +88,13 @@
       <select id="provider">
         <option value="anthropic">Anthropic (Claude)</option>
         <option value="openai">OpenAI</option>
+        <option value="litellm">LiteLLM proxy</option>
         <option value="custom">Custom / local (OpenAI-compatible)</option>
       </select>
     </div>
     <div class="field" id="customBaseRow" style="display:none">
       <label>API Base URL</label>
-      <input type="text" id="apiBase" placeholder="http://localhost:11434/v1">
+      <input type="text" id="apiBase" placeholder="http://localhost:4000 (LiteLLM) or http://localhost:11434/v1 (Ollama)">
       <p class="hint">Ollama, vLLM, LM Studio, or any OpenAI-compatible endpoint.</p>
     </div>
     <div class="field">

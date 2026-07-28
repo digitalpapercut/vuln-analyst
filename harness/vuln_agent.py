@@ -7,6 +7,8 @@ scripts in scripts/. Python 3.8+, stdlib only.
 Providers (checked in this order):
   1. Anthropic:          export ANTHROPIC_API_KEY=...        [optional ANTHROPIC_MODEL]
   2. OpenAI-compatible:  export LLM_API_BASE=https://.../v1  [LLM_API_KEY, LLM_MODEL]
+     LiteLLM:           export LLM_API_BASE=http://localhost:4000  LLM_MODEL=anthropic/claude-sonnet-4-6
+     (LiteLLM proxies 100+ models — Bedrock, Azure, Vertex, Mistral, Cohere, etc.)
      (works with OpenAI, Ollama, vLLM, LM Studio, most gateways)
 
 Usage:

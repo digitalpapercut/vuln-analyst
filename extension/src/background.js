@@ -301,6 +301,64 @@ async function fetchExploitSignals(cve) {
   };
 }
 
+
+async function fetchExploitDB(cve) {
+  const CSV_URL = 'https://raw.githubusercontent.com/offensive-security/exploit-database/master/files_exploits.csv';
+  const CACHE_KEY = 'exploitdb_csv_cache';
+  const CACHE_TTL = 24 * 60 * 60 * 1000;
+
+  let raw;
+  const cached = await chrome.storage.local.get(CACHE_KEY);
+  if (cached[CACHE_KEY] && Date.now() - cached[CACHE_KEY].ts < CACHE_TTL) {
+    raw = cached[CACHE_KEY].data;
+  } else {
+    const r = await fetch(CSV_URL, { headers: { 'User-Agent': UA } });
+    if (!r.ok) throw new Error(`ExploitDB CSV ${r.status}`);
+    raw = await r.text();
+    try {
+      await chrome.storage.local.set({ [CACHE_KEY]: { data: raw, ts: Date.now() } });
+    } catch (_) {}
+  }
+
+  // Parse CSV and find matching CVE
+  const lines = raw.split('\n');
+  const headers = lines[0].split(',').map(h => h.trim().replace(/^"|"$/g, ''));
+  const idIdx = headers.indexOf('id');
+  const descIdx = headers.indexOf('description');
+  const dateIdx = headers.indexOf('date_published');
+  const typeIdx = headers.indexOf('type');
+  const platformIdx = headers.indexOf('platform');
+  const verifiedIdx = headers.indexOf('verified');
+  const codesIdx = headers.indexOf('codes');
+
+  const found = [];
+  for (let i = 1; i < lines.length; i++) {
+    const line = lines[i];
+    if (!line.trim()) continue;
+    // Simple CSV split (handles most cases without full parser)
+    const cols = line.split(',');
+    const codes = (cols[codesIdx] || '').replace(/"/g, '');
+    if (codes.toUpperCase().includes(cve)) {
+      found.push({
+        edb_id: (cols[idIdx] || '').trim(),
+        title: (cols[descIdx] || '').trim().replace(/"/g, ''),
+        date: (cols[dateIdx] || '').trim(),
+        type: (cols[typeIdx] || '').trim(),
+        platform: (cols[platformIdx] || '').trim(),
+        verified: (cols[verifiedIdx] || '').trim() === '1',
+        url: `https://www.exploit-db.com/exploits/${(cols[idIdx] || '').trim()}`,
+      });
+    }
+  }
+
+  return {
+    found: found.length > 0,
+    exploit_count: found.length,
+    exploits: found,
+    source: 'Exploit-DB (Offensive Security)',
+  };
+}
+
 // ─── CVSS vector decoder ───────────────────────────────────────────────────
 const V3 = {
   AV: { N:'network', A:'adjacent', L:'local', P:'physical' },
@@ -340,7 +398,6 @@ async function callLLM({ messages, system, provider, model, apiKey }) {
         'content-type': 'application/json',
         'x-api-key': apiKey,
         'anthropic-version': '2023-06-01',
-        'anthropic-dangerous-direct-browser-access': 'true',
       },
       body: JSON.stringify(body),
     });
@@ -352,7 +409,7 @@ async function callLLM({ messages, system, provider, model, apiKey }) {
     return (d.content || []).filter(b => b.type === 'text').map(b => b.text).join('');
   }
 
-  // OpenAI-compatible
+  // LiteLLM or other OpenAI-compatible
   const body = {
     model: model || 'gpt-4o-mini',
     messages: [{ role: 'system', content: system }, ...messages],
@@ -360,7 +417,11 @@ async function callLLM({ messages, system, provider, model, apiKey }) {
   };
   const base = provider === 'openai'
     ? 'https://api.openai.com/v1'
-    : provider; // treat as base URL for compatible endpoints
+    : provider === 'litellm'
+      ? (apiBase || 'http://localhost:4000')  // LiteLLM default port
+      : provider === 'custom'
+        ? apiBase
+        : provider; // treat as base URL for compatible endpoints
   const r = await fetch(`${base}/chat/completions`, {
     method: 'POST',
     headers: {
@@ -375,59 +436,4 @@ async function callLLM({ messages, system, provider, model, apiKey }) {
   }
   const d = await r.json();
   return d.choices?.[0]?.message?.content || '';
-}
-
-async function fetchExploitDB(cve) {
-  const CSV_URL = 'https://gitlab.com/exploit-database/exploitdb/-/raw/main/files_exploits.csv';
-  const CACHE_KEY = 'exploitdb_csv_cache';
-  const CACHE_TTL = 24 * 60 * 60 * 1000;
-
-  let raw;
-  const cached = await chrome.storage.local.get(CACHE_KEY);
-  if (cached[CACHE_KEY] && Date.now() - cached[CACHE_KEY].ts < CACHE_TTL) {
-    raw = cached[CACHE_KEY].data;
-  } else {
-    const r = await fetch(CSV_URL, { headers: { 'User-Agent': UA } });
-    if (!r.ok) throw new Error(`ExploitDB CSV ${r.status}`);
-    raw = await r.text();
-    try {
-      await chrome.storage.local.set({ [CACHE_KEY]: { data: raw, ts: Date.now() } });
-    } catch (_) {}
-  }
-
-  const lines = raw.split('\n');
-  const headers = lines[0].split(',').map(h => h.trim().replace(/^"|"$/g, ''));
-  const idIdx = headers.indexOf('id');
-  const descIdx = headers.indexOf('description');
-  const dateIdx = headers.indexOf('date_published');
-  const typeIdx = headers.indexOf('type');
-  const platformIdx = headers.indexOf('platform');
-  const verifiedIdx = headers.indexOf('verified');
-  const codesIdx = headers.indexOf('codes');
-
-  const found = [];
-  for (let i = 1; i < lines.length; i++) {
-    const line = lines[i];
-    if (!line.trim()) continue;
-    const cols = line.split(',');
-    const codes = (cols[codesIdx] || '').replace(/"/g, '');
-    if (codes.toUpperCase().includes(cve)) {
-      found.push({
-        edb_id: (cols[idIdx] || '').trim(),
-        title: (cols[descIdx] || '').trim().replace(/"/g, ''),
-        date: (cols[dateIdx] || '').trim(),
-        type: (cols[typeIdx] || '').trim(),
-        platform: (cols[platformIdx] || '').trim(),
-        verified: (cols[verifiedIdx] || '').trim() === '1',
-        url: `https://www.exploit-db.com/exploits/${(cols[idIdx] || '').trim()}`,
-      });
-    }
-  }
-
-  return {
-    found: found.length > 0,
-    exploit_count: found.length,
-    exploits: found,
-    source: 'Exploit-DB (Offensive Security)',
-  };
 }

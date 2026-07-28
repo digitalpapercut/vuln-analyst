@@ -13,7 +13,7 @@ function saveSettings(s) {
 }
 
 function toggleCustomBase() {
-  $('customBaseRow').style.display = $('provider').value === 'custom' ? 'block' : 'none';
+  $('customBaseRow').style.display = ['custom','litellm'].includes($('provider').value) ? 'block' : 'none';
 }
 
 async function load() {
